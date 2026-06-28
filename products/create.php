@@ -4,53 +4,53 @@ require_once '../config/auth.php';
 require_once '../config/cors.php';
 require_once '../config/database.php';
 
+// Temporary Debugging
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
 $user = verifyToken();
 
 // ========================================
 // Form Data
 // ========================================
 
-$title               = trim($_POST["title"] ?? "");
-$slug                = trim($_POST["slug"] ?? "");
-$sku                 = trim($_POST["sku"] ?? "");
+$title = trim($_POST["title"] ?? "");
+$slug = trim($_POST["slug"] ?? "");
+$sku = trim($_POST["sku"] ?? "");
 
-$brand               = trim($_POST["brand"] ?? "");
-$category            = trim($_POST["category"] ?? "");
+$brand = trim($_POST["brand"] ?? "");
+$category = trim($_POST["category"] ?? "");
 
-$short_description   = trim($_POST["short_description"] ?? "");
-$description         = trim($_POST["description"] ?? "");
+$short_description = trim($_POST["short_description"] ?? "");
+$description = trim($_POST["description"] ?? "");
 
-$selling_price       = trim($_POST["selling_price"] ?? "0");
-$original_price      = trim($_POST["original_price"] ?? "0");
+$selling_price = floatval($_POST["selling_price"] ?? 0);
+$original_price = floatval($_POST["original_price"] ?? 0);
 
-$weight              = trim($_POST["weight"] ?? "");
-$oil_type            = trim($_POST["oil_type"] ?? "");
-$grade               = trim($_POST["grade"] ?? "");
-$engine_type         = trim($_POST["engine_type"] ?? "");
-$country             = trim($_POST["country"] ?? "");
+$weight = trim($_POST["weight"] ?? "");
+$country = trim($_POST["country"] ?? "");
 
-$compatibility       = trim($_POST["compatibility"] ?? "");
-$features            = trim($_POST["features"] ?? "");
+$features = trim($_POST["features"] ?? "");
 
-$amazon_url          = trim($_POST["amazon_url"] ?? "");
-$flipkart_url        = trim($_POST["flipkart_url"] ?? "");
-$official_url        = trim($_POST["official_url"] ?? "");
+$amazon_url = trim($_POST["amazon_url"] ?? "");
+$flipkart_url = trim($_POST["flipkart_url"] ?? "");
+$official_url = trim($_POST["official_url"] ?? "");
 
-$meta_title          = trim($_POST["meta_title"] ?? "");
-$meta_description    = trim($_POST["meta_description"] ?? "");
-$meta_keywords       = trim($_POST["meta_keywords"] ?? "");
+$meta_title = trim($_POST["meta_title"] ?? "");
+$meta_description = trim($_POST["meta_description"] ?? "");
+$meta_keywords = trim($_POST["meta_keywords"] ?? "");
 
-$status              = trim($_POST["status"] ?? "Published");
+$status = trim($_POST["status"] ?? "Published");
 
 // ========================================
 // Validation
 // ========================================
 
 if (
-    $title == "" ||
-    $brand == "" ||
-    $category == "" ||
-    $selling_price == ""
+    empty($title) ||
+    empty($brand) ||
+    empty($category)
 ) {
 
     echo json_encode([
@@ -66,6 +66,14 @@ if (
 // ========================================
 
 $check = $conn->prepare("SELECT id FROM products WHERE slug=?");
+
+if (!$check) {
+    die(json_encode([
+        "status" => false,
+        "message" => $conn->error
+    ]));
+}
+
 $check->bind_param("s", $slug);
 $check->execute();
 
@@ -85,7 +93,10 @@ if ($check->get_result()->num_rows > 0) {
 
 $image = "";
 
-if (isset($_FILES["image"]) && $_FILES["image"]["error"] == UPLOAD_ERR_OK) {
+if (
+    isset($_FILES["image"]) &&
+    $_FILES["image"]["error"] == UPLOAD_ERR_OK
+) {
 
     $uploadDir = __DIR__ . "/../uploads/products/";
 
@@ -93,15 +104,17 @@ if (isset($_FILES["image"]) && $_FILES["image"]["error"] == UPLOAD_ERR_OK) {
         mkdir($uploadDir, 0777, true);
     }
 
-    $extension = strtolower(pathinfo($_FILES["image"]["name"], PATHINFO_EXTENSION));
+    $extension = strtolower(
+        pathinfo($_FILES["image"]["name"], PATHINFO_EXTENSION)
+    );
 
-    $allowed = ["jpg","jpeg","png","webp"];
+    $allowed = ["jpg", "jpeg", "png", "webp"];
 
     if (!in_array($extension, $allowed)) {
 
         echo json_encode([
-            "status"=>false,
-            "message"=>"Invalid image format."
+            "status" => false,
+            "message" => "Invalid image format."
         ]);
 
         exit;
@@ -109,35 +122,43 @@ if (isset($_FILES["image"]) && $_FILES["image"]["error"] == UPLOAD_ERR_OK) {
 
     $filename = uniqid("product_") . "." . $extension;
 
-    move_uploaded_file(
-        $_FILES["image"]["tmp_name"],
-        $uploadDir . $filename
-    );
+    if (
+        !move_uploaded_file(
+            $_FILES["image"]["tmp_name"],
+            $uploadDir . $filename
+        )
+    ) {
+
+        echo json_encode([
+            "status" => false,
+            "message" => "Image upload failed."
+        ]);
+
+        exit;
+    }
 
     $image = "uploads/products/" . $filename;
 
 } else {
 
     $image = trim($_POST["image_url"] ?? "");
-
 }
 
 if ($image == "") {
 
     echo json_encode([
-        "status"=>false,
-        "message"=>"Please upload an image or provide image URL."
+        "status" => false,
+        "message" => "Please upload an image."
     ]);
 
     exit;
-
 }
 
 // ========================================
 // Insert
 // ========================================
 
-$stmt = $conn->prepare("
+$sql = "
 INSERT INTO products
 (
 title,
@@ -151,11 +172,7 @@ image,
 selling_price,
 original_price,
 weight,
-oil_type,
-grade,
-engine_type,
 country,
-compatibility,
 features,
 amazon_url,
 flipkart_url,
@@ -167,51 +184,61 @@ status
 )
 VALUES
 (
-?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
 )
-");
+";
+
+$stmt = $conn->prepare($sql);
+
+if (!$stmt) {
+
+    echo json_encode([
+        "status" => false,
+        "message" => "Prepare failed.",
+        "error" => $conn->error
+    ]);
+
+    exit;
+}
 
 $stmt->bind_param(
-"ssssssssddssssssssssssss",
+    "ssssssssddssssssssss",
 
-$title,
-$slug,
-$sku,
-$brand,
-$category,
-$short_description,
-$description,
-$image,
-$selling_price,
-$original_price,
-$weight,
-$oil_type,
-$grade,
-$engine_type,
-$country,
-$compatibility,
-$features,
-$amazon_url,
-$flipkart_url,
-$official_url,
-$meta_title,
-$meta_description,
-$meta_keywords,
-$status
+    $title,
+    $slug,
+    $sku,
+    $brand,
+    $category,
+    $short_description,
+    $description,
+    $image,
+    $selling_price,
+    $original_price,
+    $weight,
+    $country,
+    $features,
+    $amazon_url,
+    $flipkart_url,
+    $official_url,
+    $meta_title,
+    $meta_description,
+    $meta_keywords,
+    $status
 );
 
-if($stmt->execute()){
+if ($stmt->execute()) {
 
     echo json_encode([
-        "status"=>true,
-        "message"=>"Product created successfully."
+        "status" => true,
+        "message" => "Product created successfully."
     ]);
 
-}else{
+} else {
 
     echo json_encode([
-        "status"=>false,
-        "message"=>"Database insert failed."
+        "status" => false,
+        "message" => "Database insert failed.",
+        "mysql_error" => $stmt->error,
+        "errno" => $stmt->errno
     ]);
-
 }
