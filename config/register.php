@@ -35,7 +35,7 @@ if($result->num_rows>0){
 
 $hash = password_hash($password,PASSWORD_DEFAULT);
 
-$stmt = $conn->prepare("INSERT INTO admins(fullname,email,password) VALUES(?,?,?)");
+$stmt = $conn->prepare("INSERT INTO admins(fullname,email,PASSWORD) VALUES(?,?,?)");
 
 $stmt->bind_param("sss",$fullname,$email,$hash);
 
